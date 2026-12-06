@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Allow access only to signed-in Google users whose email exists in authorizedAgents collection
+    // (or customize the email allowlist below).
+    function isAuthorizedAgent() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          exists(/databases/$(database)/documents/authorizedAgents/$(request.auth.token.email))
+          || request.auth.token.email in [
+            "admin@biolinkagritech.com",
+            "agent1@biolinkagritech.com",
+            "agent2@biolinkagritech.com"
+          ]
+        );
+    }
+
+    match /leads/{leadId} {
+      allow read, write: if isAuthorizedAgent();
+    }
+
+    match /authorizedAgents/{email} {
+      allow read: if request.auth != null;
+      allow write: if false; // Manage via Firebase Console
+    }
+  }
+}

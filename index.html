@@ -1,34 +1,564 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-KDS9WVY647"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-KDS9WVY647');
-    </script>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="BioLink Agritech Solutions — India's leading B2B supplier of lab-certified Fermented Organic Manure (FOM), bio-manure, organic fertilizer, and biogas plant byproducts. Direct factory dispatch, bulk supply, institutional sourcing, pan-India logistics." />
-    <meta name="keywords" content="bio manure, organic fertilizer, FOM, fermented organic manure, biogas plant manure, CBG plant byproduct, organic farming India, bulk organic manure supplier, lab certified organic fertilizer, bio manure wholesale, vermicompost, soil conditioner, NPK organic, agritech, B2B organic manure, institutional bio manure, bio fertilizer India, farm input, GOBARdhan manure, sustainable agriculture, bio CNG plant manure, organic carbon fertilizer, compost supplier India" />
-    <meta name="theme-color" content="#064e3b" />
-    <meta name="author" content="BioLink Agritech Solutions" />
-    <meta name="robots" content="index, follow" />
-    <meta property="og:title" content="BioLink Agritech Solutions — India's Premier Bio-Manure Network" />
-    <meta property="og:description" content="Lab-certified Fermented Organic Manure (FOM) sourced from government-registered biogas plants. B2B bulk supply, pan-India delivery." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://biolinkagri.in" />
-    <meta property="og:image" content="https://biolinkagri.in/logo.png" />
-    <title>BioLink Agritech Solutions — India's Premier Bio-Manure & Organic Fertilizer Network</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BioLink Agritech Solutions — B2B Telecalling CRM & AI Pitch Assistant</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- AUTHENTICATION GATE -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark">BL</div>
+        <div>
+          <h1>BioLink Agritech Solutions</h1>
+          <p>B2B Telecalling CRM &amp; AI Pitch Assistant</p>
+        </div>
+      </div>
+
+      <div id="auth-firebase-box">
+        <button id="btn-google-signin" class="btn btn-primary btn-lg" style="width:100%;" type="button">
+          Sign in with Google (Firebase)
+        </button>
+        <button id="btn-drive-signin" class="btn btn-call btn-lg" style="width:100%; margin-top:8px;" type="button">
+          Sign in &amp; Sync with Google Drive
+        </button>
+        <p id="auth-mode-hint" class="lead-sub" style="margin:8px 0 0;">
+          Checking authentication mode...
+        </p>
+      </div>
+
+      <div id="auth-demo-box" class="auth-section">
+        <h2>Authorized Local / Demo Access</h2>
+        <p class="lead-sub" style="margin:0 0 8px;">
+          No Firebase project connected yet. Sign in with an authorized agent/admin email to test locally, or add Firebase Config in Settings for live Google Sign-In.
+        </p>
+        <div class="form-group">
+          <label for="demo-email-input">Authorized Agent / Admin Email</label>
+          <div style="display:flex; gap:8px;">
+            <input id="demo-email-input" class="input" type="email" placeholder="agent1@biolinkagritech.com" value="agent1@biolinkagritech.com">
+            <button id="btn-demo-signin" class="btn btn-primary" type="button">Sign In</button>
+          </div>
+        </div>
+        <div class="auth-demo-grid">
+          <button class="btn btn-sm demo-quick-btn" data-email="admin@biolinkagritech.com" type="button">Quick Sign-In: Rajesh Verma (Admin)</button>
+          <button class="btn btn-sm demo-quick-btn" data-email="agent1@biolinkagritech.com" type="button">Quick Sign-In: Priya Sharma (Calling Agent)</button>
+          <button class="btn btn-sm demo-quick-btn" data-email="agent2@biolinkagritech.com" type="button">Quick Sign-In: Amit Patel (Calling Agent)</button>
+        </div>
+      </div>
+
+      <div id="auth-error" class="auth-error hidden"></div>
+
+      <div class="auth-section" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="lead-sub">Products: Solid FOM, Corn/Rice DDGS, Molasses, Sea Buckthorn</span>
+        <button id="btn-auth-settings" class="btn btn-sm" type="button">Setup / Settings</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="app-shell" class="hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" style="width:32px;height:32px;font-size:13px;background:#ffffff;color:#14532d;">BL</div>
+        <div>
+          <div class="topbar-title">BioLink Agritech CRM</div>
+          <div class="topbar-sub">B2B Telecalling &amp; AI Pitch Assistant</div>
+        </div>
+        <span id="sync-mode-pill" class="pill pill-mode">Local Mode</span>
+      </div>
+      <div class="topbar-right">
+        <span id="user-badge" class="pill pill-user">Agent</span>
+        <button id="btn-drive-sync" class="btn btn-sm" type="button">Connect Drive</button>
+        <button id="btn-add-lead" class="btn btn-sm" type="button">+ Add Lead</button>
+        <button id="btn-import-csv" class="btn btn-sm" type="button">Import CSV</button>
+        <input id="csv-import-input" type="file" accept=".csv,text/csv" class="hidden">
+        <button id="btn-export-csv" class="btn btn-sm" type="button">Export CSV</button>
+        <button id="btn-open-settings" class="btn btn-sm" type="button">Settings</button>
+        <button id="btn-signout" class="btn btn-sm" type="button">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- LIST VIEW -->
+      <section id="leads-view">
+        <div id="kpi-strip" class="kpi-strip">
+          <div class="kpi-card"><div class="kpi-label">Total Leads</div><div id="kpi-total" class="kpi-val">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Positive</div><div id="kpi-positive" class="kpi-val" style="color:#15803d;">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Follow-Up Needed</div><div id="kpi-followup" class="kpi-val" style="color:#a16207;">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Due Today / Overdue</div><div id="kpi-due" class="kpi-val" style="color:#0369a1;">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Negative</div><div id="kpi-negative" class="kpi-val" style="color:#b91c1c;">0</div></div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-field" style="flex:1.6; min-width:200px;">
+            <label for="filter-search">Search Company / Contact / District / Phone</label>
+            <input id="filter-search" class="input" type="search" placeholder="e.g. Sahyadri, Nashik, 98230...">
+          </div>
+          <div class="filter-field">
+            <label for="filter-status">Call Status</label>
+            <select id="filter-status" class="input">
+              <option value="">All Statuses</option>
+              <option value="Positive">Positive</option>
+              <option value="Follow-up Needed">Follow-up Needed</option>
+              <option value="Negative">Negative</option>
+              <option value="No Answer">No Answer</option>
+              <option value="Wrong Number">Wrong Number</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-product">Product</label>
+            <select id="filter-product" class="input">
+              <option value="">All Products</option>
+              <option value="Solid FOM">Solid FOM</option>
+              <option value="Corn DDGS">Corn DDGS</option>
+              <option value="Rice DDGS">Rice DDGS</option>
+              <option value="Molasses">Molasses</option>
+              <option value="Sea Buckthorn">Sea Buckthorn</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-date-preset">Follow-Up Date</label>
+            <select id="filter-date-preset" class="input">
+              <option value="">All Dates</option>
+              <option value="today">Due Today</option>
+              <option value="overdue">Overdue</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="exact">Specific Date</option>
+            </select>
+          </div>
+          <div id="filter-exact-date-wrap" class="filter-field hidden">
+            <label for="filter-exact-date">Pick Date</label>
+            <input id="filter-exact-date" class="input" type="date">
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button id="btn-reset-filters" class="btn" type="button">Reset</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="leads-table">
+            <thead>
+              <tr>
+                <th>Company &amp; Contact</th>
+                <th>Phone (1-Click)</th>
+                <th>Location &amp; PIN</th>
+                <th>Buyer Type &amp; Vol</th>
+                <th>Product &amp; Quote</th>
+                <th>Call Status</th>
+                <th>Follow-Up</th>
+                <th>Agent</th>
+              </tr>
+            </thead>
+            <tbody id="leads-tbody"></tbody>
+          </table>
+          <div id="leads-empty" class="empty-state hidden">
+            No customer leads match the current filters.
+          </div>
+        </div>
+      </section>
+
+      <!-- TWO-PANE AGENT CALLING DASHBOARD -->
+      <section id="calling-view" class="hidden">
+        <div class="calling-header">
+          <div class="calling-header-main">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+              <button id="btn-back-leads" class="btn btn-sm" type="button">&larr; All Leads</button>
+              <button id="btn-prev-lead" class="btn btn-sm" type="button">&lsaquo; Prev</button>
+              <button id="btn-next-lead" class="btn btn-sm" type="button">Next &rsaquo;</button>
+              <span id="call-status-header-badge" class="status-badge"></span>
+            </div>
+            <h2 id="call-company-name">Company Name</h2>
+            <div class="calling-meta">
+              <span id="call-contact-info">Contact Person</span>
+              <span>|</span>
+              <span id="call-buyer-cat">Buyer Category</span>
+              <span>|</span>
+              <span id="call-location-info">Location</span>
+              <span>|</span>
+              <span id="call-volume-info">Monthly Volume</span>
+              <span>|</span>
+              <span id="call-agent-info">Assigned Agent</span>
+            </div>
+          </div>
+
+          <div class="calling-actions">
+            <a id="btn-tel-call" class="btn btn-call" href="tel:+91">Call Now</a>
+            <a id="btn-wa-chat" class="btn btn-whatsapp" href="https://wa.me/" target="_blank" rel="noopener">WhatsApp</a>
+            <button id="btn-edit-current-lead" class="btn" type="button">Edit Lead</button>
+            <button id="btn-delete-current-lead" class="btn btn-danger btn-sm hidden" type="button">Delete</button>
+          </div>
+        </div>
+
+        <div class="split-panes">
+          <!-- LEFT PANE: LIVE PITCH & LAB SPECS -->
+          <div>
+            <!-- Mandatory Pitch Box -->
+            <div class="mandatory-pitch-box">
+              <div class="mandatory-pitch-title">Mandatory Pitch Checklist (Read on Call)</div>
+              <div class="pitch-grid">
+                <div class="pitch-item">
+                  <div class="pitch-item-label">Product</div>
+                  <div id="pitch-product" class="pitch-item-value">-</div>
+                </div>
+                <div class="pitch-item">
+                  <div class="pitch-item-label">Quoted Rate</div>
+                  <div id="pitch-rate" class="pitch-item-value">-</div>
+                </div>
+                <div class="pitch-item">
+                  <div class="pitch-item-label">MOQ (Minimum Order)</div>
+                  <div id="pitch-moq" class="pitch-item-value">15 Tonnes</div>
+                </div>
+                <div class="pitch-item">
+                  <div class="pitch-item-label">Transport Terms</div>
+                  <div id="pitch-transport" class="pitch-item-value">-</div>
+                </div>
+              </div>
+              <div id="pitch-logistics-note" class="pitch-logistics"></div>
+            </div>
+
+            <!-- Lab Test Sheet Viewer -->
+            <div class="pane-card">
+              <h3>
+                <span>Lab Test Sheet &amp; COA Specs</span>
+                <span id="lab-report-id" class="lead-sub" style="font-weight:700;"></span>
+              </h3>
+              <p id="lab-summary" class="lead-sub" style="margin:0 0 8px;"></p>
+              <table class="lab-table">
+                <thead>
+                  <tr>
+                    <th>Parameter</th>
+                    <th>BioLink Spec</th>
+                    <th>Standard / Grade</th>
+                  </tr>
+                </thead>
+                <tbody id="lab-specs-tbody"></tbody>
+              </table>
+              <div class="lab-actions">
+                <a id="btn-send-wa-specs" class="btn btn-whatsapp" href="#" target="_blank" rel="noopener">
+                  Send Specs via WhatsApp
+                </a>
+                <button id="btn-copy-wa-specs" class="btn" type="button">Copy Specs Text</button>
+              </div>
+            </div>
+
+            <!-- AI Call Script & Q&A -->
+            <div class="pane-card">
+              <h3>
+                <span>AI Call Script &amp; Buyer Q&amp;A</span>
+                <span id="ai-source-tag" class="lead-sub">Ready</span>
+              </h3>
+              <div class="ai-controls">
+                <label for="ai-language" style="font-weight:700; font-size:12px;">Script Language:</label>
+                <select id="ai-language" class="input">
+                  <option value="Hinglish">Hinglish</option>
+                  <option value="Hindi">Hindi (Devanagari)</option>
+                  <option value="English">English</option>
+                </select>
+                <button id="btn-generate-ai" class="btn btn-primary" type="button">
+                  Generate AI Call Script &amp; Q&amp;A
+                </button>
+              </div>
+              <div id="ai-output-container" class="ai-output-box hidden">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <strong style="font-size:13px;">Tailored Opening Pitch</strong>
+                  <button id="btn-copy-ai-pitch" class="btn btn-sm" type="button">Copy Pitch</button>
+                </div>
+                <div id="ai-opening-pitch" class="ai-pitch-text"></div>
+                <strong style="display:block; font-size:13px; margin-bottom:6px;">3 Expected Buyer Objections &amp; Persuasive Replies</strong>
+                <div id="ai-objections-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT PANE: POST-CALL LOGGING -->
+          <div>
+            <div class="pane-card">
+              <h3>
+                <span>Post-Call Outcome &amp; Logging</span>
+                <span id="log-save-status" class="save-feedback"></span>
+              </h3>
+
+              <label style="display:block; font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px;">
+                1-Click Call Outcome
+              </label>
+              <div class="outcome-grid-main">
+                <button type="button" class="outcome-btn is-pos" data-status="Positive">Positive</button>
+                <button type="button" class="outcome-btn is-warn" data-status="Follow-up Needed">Follow-Up</button>
+                <button type="button" class="outcome-btn is-neg" data-status="Negative">Negative</button>
+              </div>
+              <div class="outcome-grid-sub">
+                <button type="button" class="outcome-btn is-neutral" data-status="No Answer">No Answer</button>
+                <button type="button" class="outcome-btn is-neutral" data-status="Wrong Number">Wrong Number</button>
+              </div>
+
+              <div class="form-group">
+                <label>Call Recording (.mp3 / .m4a / .wav / Google Drive Link)</label>
+                <div id="audio-dropzone" class="dropzone" tabindex="0">
+                  <strong>Click to upload call recording</strong> or drag &amp; drop audio file here
+                  <input id="audio-file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm" class="hidden">
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <input id="log-recording-url" class="input" type="url" placeholder="Or paste Google Drive / MP3 link...">
+                  <button id="btn-apply-recording-url" class="btn btn-sm" type="button">Apply</button>
+                </div>
+                <div id="audio-player-box" class="audio-player-box hidden">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:6px;">
+                    <span id="audio-filename" class="lead-sub" style="font-weight:700; overflow:hidden; text-overflow:ellipsis;">Recording attached</span>
+                    <div style="display:flex; gap:6px;">
+                      <a id="audio-external-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener">Open Link</a>
+                      <button id="btn-clear-recording" class="btn btn-sm" type="button">Remove</button>
+                    </div>
+                  </div>
+                  <audio id="inline-audio-player" controls preload="metadata"></audio>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="log-call-notes">Call Notes &amp; Customer Objections</label>
+                <textarea id="log-call-notes" class="input" rows="5" placeholder="Log price feedback, sample requests, tanker/truck readiness, or competitor quotes..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="log-followup-date">Next Follow-Up Date</label>
+                <input id="log-followup-date" class="input" type="date">
+              </div>
+
+              <div class="save-row">
+                <span id="log-last-updated" class="lead-sub"></span>
+                <button id="btn-save-call-log" class="btn btn-primary btn-lg" type="button">Save Call Log</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ADD / EDIT LEAD MODAL -->
+  <div id="lead-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="lead-modal-title">Add New Customer Lead</h3>
+        <button id="btn-close-lead-modal" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <form id="lead-form">
+        <input type="hidden" id="f-id">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-company">Company / Farm Name *</label>
+            <input id="f-company" class="input" type="text" required placeholder="e.g. Sahyadri Farms">
+          </div>
+          <div class="form-group">
+            <label for="f-phone">Phone Number *</label>
+            <input id="f-phone" class="input" type="tel" required placeholder="+91 98XXXXXXXX">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-contact">Contact Person *</label>
+            <input id="f-contact" class="input" type="text" required placeholder="e.g. Vilas Shinde">
+          </div>
+          <div class="form-group">
+            <label for="f-role">Role / Designation</label>
+            <input id="f-role" class="input" type="text" placeholder="e.g. Procurement Manager">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-location">District &amp; State *</label>
+            <input id="f-location" class="input" type="text" required placeholder="e.g. Nashik, Maharashtra">
+          </div>
+          <div class="form-group">
+            <label for="f-pincode">Pin Code</label>
+            <input id="f-pincode" class="input" type="text" maxlength="10" placeholder="e.g. 422003">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-category">Buyer Category</label>
+            <select id="f-category" class="input">
+              <option value="FPO">FPO</option>
+              <option value="Orchard Farmer">Orchard Farmer</option>
+              <option value="Tea Estate">Tea Estate</option>
+              <option value="Industrial Buyer">Industrial Buyer</option>
+              <option value="Trader">Trader</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="f-volume">Monthly Volume (Tonnes)</label>
+            <input id="f-volume" class="input" type="number" min="1" step="1" value="15">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-product">Product Selected</label>
+            <select id="f-product" class="input">
+              <option value="Solid FOM">Solid FOM</option>
+              <option value="Corn DDGS">Corn DDGS</option>
+              <option value="Rice DDGS">Rice DDGS</option>
+              <option value="Molasses">Molasses</option>
+              <option value="Sea Buckthorn">Sea Buckthorn</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="f-price">Quoted Price (Rs. / Ton)</label>
+            <input id="f-price" class="input" type="number" min="0" step="50" placeholder="e.g. 3800">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-transport">Transport Terms</label>
+            <select id="f-transport" class="input">
+              <option value="Ex-Factory">Ex-Factory</option>
+              <option value="FOR/Delivered">FOR/Delivered</option>
+              <option value="Extra as Actuals">Extra as Actuals</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="f-agent">Assigned Calling Agent</label>
+            <input id="f-agent" class="input" type="text" placeholder="e.g. Priya Sharma">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="f-status">Call Status</label>
+            <select id="f-status" class="input">
+              <option value="Follow-up Needed">Follow-up Needed</option>
+              <option value="Positive">Positive</option>
+              <option value="Negative">Negative</option>
+              <option value="No Answer">No Answer</option>
+              <option value="Wrong Number">Wrong Number</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="f-followup">Next Follow-Up Date</label>
+            <input id="f-followup" class="input" type="date">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="f-notes">Initial Call / Requirement Notes</label>
+          <textarea id="f-notes" class="input" rows="3" placeholder="Optional initial notes..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-cancel-lead-modal" class="btn" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Lead</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SETTINGS & INTEGRATIONS MODAL -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Integrations, Gemini AI &amp; Authorized Access</h3>
+        <button id="btn-close-settings-modal" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <form id="settings-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="s-gemini-key">Google Gemini API Key (Free Tier)</label>
+            <input id="s-gemini-key" class="input" type="password" placeholder="AIza...">
+          </div>
+          <div class="form-group">
+            <label for="s-gemini-model">Gemini Model</label>
+            <input id="s-gemini-model" class="input" type="text" value="gemini-2.5-flash">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="s-default-lang">Default AI Script Language</label>
+          <select id="s-default-lang" class="input">
+            <option value="Hinglish">Hinglish</option>
+            <option value="Hindi">Hindi</option>
+            <option value="English">English</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="s-authorized-users">Authorized Calling Agents &amp; Admins (one per line: email, name, role)</label>
+          <textarea id="s-authorized-users" class="input" rows="4" placeholder="admin@biolinkagritech.com, Rajesh Verma, admin"></textarea>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+          <strong style="display:block; margin-bottom:6px;">Google Drive Storage &amp; Sync (Stores Leads JSON &amp; Call Recordings in Drive)</strong>
+          <div class="form-group">
+            <label for="s-drive-clientid">Google OAuth Client ID (Web Application)</label>
+            <input id="s-drive-clientid" class="input" type="text" placeholder="123456789-abcdef.apps.googleusercontent.com">
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="s-drive-foldername">Drive Folder Name</label>
+              <input id="s-drive-foldername" class="input" type="text" value="BioLink_Agritech_CRM">
+            </div>
+            <div class="form-group">
+              <label for="s-drive-folderid">Existing Drive Folder ID (Optional)</label>
+              <input id="s-drive-folderid" class="input" type="text" placeholder="Leave blank to auto-create">
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <button id="btn-settings-connect-drive" class="btn btn-call btn-sm" type="button">Connect &amp; Sync Drive Now</button>
+            <button id="btn-settings-pull-drive" class="btn btn-sm" type="button">Pull Latest from Drive</button>
+            <span id="s-drive-status-text" class="lead-sub" style="align-self:center;"></span>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+          <strong style="display:block; margin-bottom:6px;">Firebase Config (Optional — enables Live Google Sign-In &amp; Cloud Sync)</strong>
+          <div class="form-group">
+            <label for="s-fb-snippet">Quick Paste: Firebase Config Snippet / JSON (Optional)</label>
+            <div style="display:flex; gap:6px; align-items:flex-start;">
+              <textarea id="s-fb-snippet" class="input" rows="2" placeholder='Paste const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "..." }'></textarea>
+              <button id="btn-parse-fb-snippet" class="btn btn-sm" type="button">Auto-Fill</button>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="s-fb-apikey">apiKey</label>
+              <input id="s-fb-apikey" class="input" type="text" placeholder="AIza...">
+            </div>
+            <div class="form-group">
+              <label for="s-fb-authdomain">authDomain</label>
+              <input id="s-fb-authdomain" class="input" type="text" placeholder="your-app.firebaseapp.com">
+            </div>
+            <div class="form-group">
+              <label for="s-fb-projectid">projectId</label>
+              <input id="s-fb-projectid" class="input" type="text" placeholder="your-app-id">
+            </div>
+            <div class="form-group">
+              <label for="s-fb-bucket">storageBucket</label>
+              <input id="s-fb-bucket" class="input" type="text" placeholder="your-app.appspot.com">
+            </div>
+            <div class="form-group">
+              <label for="s-fb-sender">messagingSenderId</label>
+              <input id="s-fb-sender" class="input" type="text" placeholder="123456789">
+            </div>
+            <div class="form-group">
+              <label for="s-fb-appid">appId</label>
+              <input id="s-fb-appid" class="input" type="text" placeholder="1:123:web:abc">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content:space-between;">
+          <button id="btn-seed-sample" class="btn btn-sm" type="button">Restore / Seed Sample Leads</button>
+          <div style="display:flex; gap:8px;">
+            <button id="btn-cancel-settings-modal" class="btn" type="button">Cancel</button>
+            <button class="btn btn-primary" type="submit">Save &amp; Apply</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/specs.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/drive.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
 </html>
