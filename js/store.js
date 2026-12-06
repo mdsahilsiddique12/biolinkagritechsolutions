@@ -196,26 +196,44 @@ window.BioLinkStore = (function () {
     };
   }
 
+  function isLocalHostEnvironment() {
+    if (typeof window === 'undefined' || !window.location) return true;
+    var h = window.location.hostname || '';
+    return window.location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1';
+  }
+
   function loadSettings() {
+    var def = getDefaultSettings();
+    var nf = state.netlifyConfig || {};
+    if (nf.googleClientId && !def.googleClientId) def.googleClientId = nf.googleClientId;
+    if (nf.firebaseConfig && nf.firebaseConfig.apiKey) {
+      def.firebaseConfig = Object.assign({}, def.firebaseConfig, nf.firebaseConfig);
+    }
+    if (Array.isArray(nf.authorizedUsers) && nf.authorizedUsers.length) {
+      def.authorizedUsers = nf.authorizedUsers.slice();
+    }
+
     try {
       var raw = localStorage.getItem(SETTINGS_KEY);
-      if (!raw) return getDefaultSettings();
+      if (!raw) return def;
       var parsed = JSON.parse(raw);
-      var def = getDefaultSettings();
       return {
         geminiApiKey: parsed.geminiApiKey || '',
         geminiModel: parsed.geminiModel || def.geminiModel,
         defaultLanguage: parsed.defaultLanguage || def.defaultLanguage,
-        googleClientId: parsed.googleClientId || '',
-        driveFolderId: parsed.driveFolderId || '',
+        googleClientId: parsed.googleClientId || def.googleClientId,
+        driveFolderId: parsed.driveFolderId || def.driveFolderId,
         driveFolderName: parsed.driveFolderName || def.driveFolderName,
-        authorizedUsers: Array.isArray(parsed.authorizedUsers) && parsed.authorizedUsers.length
-          ? parsed.authorizedUsers
-          : def.authorizedUsers,
+        authorizedUsers:
+          Array.isArray(nf.authorizedUsers) && nf.authorizedUsers.length && !isLocalHostEnvironment()
+            ? nf.authorizedUsers.slice()
+            : Array.isArray(parsed.authorizedUsers) && parsed.authorizedUsers.length
+              ? parsed.authorizedUsers
+              : def.authorizedUsers,
         firebaseConfig: Object.assign({}, def.firebaseConfig, parsed.firebaseConfig || {})
       };
     } catch (e) {
-      return getDefaultSettings();
+      return def;
     }
   }
 
@@ -514,29 +532,32 @@ window.BioLinkStore = (function () {
   async function init() {
     var settings = loadSettings();
 
-    // 1. Auto-detect Netlify Shared Team Backend (for deployed multi-user site)
+    // 1. Auto-detect Netlify Backend (for deployed multi-user site)
     if (window.location && window.location.protocol !== 'file:') {
       try {
         var cfgRes = await fetch('/.netlify/functions/crm?action=config', { cache: 'no-store' });
         if (cfgRes.ok) {
           var nfCfg = await cfgRes.json();
-          if (nfCfg && nfCfg.netlifyBackend && nfCfg.driveConfigured) {
+          if (nfCfg && nfCfg.netlifyBackend) {
             state.netlifyAvailable = true;
             state.netlifyConfig = nfCfg;
-            state.mode = 'netlify';
-            try {
-              var cached = JSON.parse(sessionStorage.getItem('biolink_nf_token') || 'null');
-              if (cached && cached.token && cached.user && Date.now() < cached.expiresAt - 15000) {
-                state.netlifyToken = cached.token;
-                state.netlifyTokenExpiresAt = cached.expiresAt;
-                state.user = cached.user;
-                state.driveConnected = true;
-                await refreshNetlifyLeads();
-                return;
-              }
-            } catch (e) {}
-            notify();
-            return;
+            settings = loadSettings();
+            if (nfCfg.driveConfigured) {
+              state.mode = 'netlify';
+              try {
+                var cached = JSON.parse(sessionStorage.getItem('biolink_nf_token') || 'null');
+                if (cached && cached.token && cached.user && Date.now() < cached.expiresAt - 15000) {
+                  state.netlifyToken = cached.token;
+                  state.netlifyTokenExpiresAt = cached.expiresAt;
+                  state.user = cached.user;
+                  state.driveConnected = true;
+                  await refreshNetlifyLeads();
+                  return;
+                }
+              } catch (e) {}
+              notify();
+              return;
+            }
           }
         }
       } catch (e) {
@@ -553,9 +574,15 @@ window.BioLinkStore = (function () {
             if (!authCheck.authorized) {
               await state.auth.signOut();
               state.user = null;
+              state.firebaseIdToken = '';
               state.leads = [];
               notify();
               return;
+            }
+            try {
+              state.firebaseIdToken = await fbUser.getIdToken();
+            } catch (e) {
+              state.firebaseIdToken = '';
             }
             state.user = {
               email: fbUser.email,
@@ -568,6 +595,7 @@ window.BioLinkStore = (function () {
           } else {
             if (state.unsubscribeFirestore) state.unsubscribeFirestore();
             state.user = null;
+            state.firebaseIdToken = '';
             state.leads = [];
           }
           notify();
@@ -613,6 +641,9 @@ window.BioLinkStore = (function () {
   }
 
   function signInDemo(email) {
+    if (!isLocalHostEnvironment()) {
+      throw new Error('Demo login is disabled on live domains. Please use Google Sign-In.');
+    }
     var check = checkAuthorizedEmail(email);
     if (!check.authorized) {
       throw new Error('Access denied: "' + email + '" is not an authorized BioLink agent or admin.');
@@ -1083,10 +1114,13 @@ window.BioLinkStore = (function () {
     saveSettings: saveSettings,
     isFirebaseConfigured: isFirebaseConfigured,
     isGoogleDriveConfigured: isGoogleDriveConfigured,
+    isLocalHostEnvironment: isLocalHostEnvironment,
     getNetlifyAuthToken: function () {
-      return state.mode === 'netlify' && state.netlifyConfig && state.netlifyConfig.geminiConfigured
-        ? state.netlifyToken
-        : '';
+      if (state.netlifyConfig && state.netlifyConfig.geminiConfigured) {
+        if (state.mode === 'netlify' && state.netlifyToken) return state.netlifyToken;
+        if (state.mode === 'firebase' && state.firebaseIdToken) return state.firebaseIdToken;
+      }
+      return '';
     },
     subscribe: subscribe,
     init: init,

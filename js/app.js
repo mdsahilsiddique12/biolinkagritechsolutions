@@ -495,45 +495,64 @@
   }
 
   function parseAuthorizedUsers(text) {
-    return String(text || '')
+    var seen = {};
+    var out = [];
+    String(text || '')
       .split(/\r?\n/)
       .map(function (line) { return line.trim(); })
       .filter(Boolean)
-      .map(function (line) {
+      .forEach(function (line) {
         var parts = line.split(',').map(function (p) { return p.trim(); });
-        var email = parts[0] || '';
-        return {
-          email: email,
-          name: parts[1] || email,
-          role: (parts[2] || 'agent').toLowerCase() === 'admin' ? 'admin' : 'agent'
-        };
-      })
-      .filter(function (u) { return u.email.indexOf('@') > 0; });
+        var rawFirst = parts[0] || '';
+        var colonParts = rawFirst.split(':').map(function (p) { return p.trim(); });
+        var email = (colonParts[0] || '').toLowerCase();
+        if (!email || email.indexOf('@') <= 0 || seen[email]) return;
+        seen[email] = true;
+
+        var rawRole = (parts[2] || colonParts[1] || parts[1] || 'agent').toLowerCase();
+        var role = rawRole === 'admin' ? 'admin' : 'agent';
+        var name = parts[1] && parts[1].indexOf(':') === -1 && parts[1].toLowerCase() !== 'admin' && parts[1].toLowerCase() !== 'agent'
+          ? parts[1]
+          : email;
+
+        out.push({ email: email, name: name, role: role });
+      });
+    return out;
   }
 
   // --- App State Sync ---
   function renderAppState(state) {
+    var isLocal = Store.isLocalHostEnvironment();
     var fbConfigured = Store.isFirebaseConfigured();
     var driveConfigured = Store.isGoogleDriveConfigured();
     var netlifyMode = state.mode === 'netlify' && state.netlifyAvailable;
+
+    // Never expose demo quick login or pre-login Settings on live public domains
+    if (isLocal && !netlifyMode) {
+      $('auth-demo-box').classList.remove('hidden');
+      $('btn-auth-settings').classList.remove('hidden');
+    } else {
+      $('auth-demo-box').classList.add('hidden');
+      $('btn-auth-settings').classList.add('hidden');
+    }
 
     if (netlifyMode) {
       $('btn-netlify-signin').classList.remove('hidden');
       $('btn-google-signin').classList.add('hidden');
       $('btn-drive-signin').classList.add('hidden');
-      $('auth-demo-box').classList.add('hidden');
       $('auth-mode-hint').textContent =
-        'BioLink Shared Team Mode is active on Netlify. Sign in with your authorized Google account to access the shared Drive CRM.';
+        'BioLink Shared Team Mode is active. Sign in with your authorized Google account to access the shared Drive CRM.';
     } else {
       $('btn-netlify-signin').classList.add('hidden');
       $('btn-google-signin').classList.remove('hidden');
       $('btn-drive-signin').classList.remove('hidden');
-      $('auth-demo-box').classList.remove('hidden');
       $('auth-mode-hint').textContent = fbConfigured
         ? 'Firebase Google Sign-In is active. Only authorized BioLink emails can access leads.'
         : driveConfigured
-          ? 'Google Drive OAuth is ready. Click "Sign in & Sync with Google Drive" or use Local Access below.'
-          : 'Add Firebase Config or Google OAuth Client ID in Settings for Cloud Sync, or use Authorized Local Access below.';
+          ? 'Google Drive OAuth is ready. Click "Sign in & Sync with Google Drive".'
+          : isLocal
+            ? 'Add Firebase Config or Google OAuth Client ID in Settings for Cloud Sync, or use Authorized Local Access below.'
+            : 'Configuration required: set Firebase or Google Drive environment variables on Netlify (or js/config.js) so authorized agents can sign in.';
     }
 
     $('btn-google-signin').disabled = !fbConfigured;
@@ -547,6 +566,13 @@
 
     $('auth-screen').classList.add('hidden');
     $('app-shell').classList.remove('hidden');
+
+    // Only Admins (or localhost testing) can access Settings after sign-in
+    if (isLocal || state.user.role === 'admin') {
+      $('btn-open-settings').classList.remove('hidden');
+    } else {
+      $('btn-open-settings').classList.add('hidden');
+    }
 
     var modeLabel = state.mode === 'netlify'
       ? 'Netlify Shared Team'

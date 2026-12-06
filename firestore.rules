@@ -9,6 +9,8 @@ service cloud.firestore {
         && (
           exists(/databases/$(database)/documents/authorizedAgents/$(request.auth.token.email))
           || request.auth.token.email in [
+            "mdsahilsiddique12@gmail.com",
+            "md2005aamir@gmail.com",
             "admin@biolinkagritech.com",
             "agent1@biolinkagritech.com",
             "agent2@biolinkagritech.com"

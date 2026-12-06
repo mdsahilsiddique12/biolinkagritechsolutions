@@ -29,12 +29,48 @@ exports.handler = async function (event) {
           (process.env.DRIVE_REFRESH_TOKEN || '').trim()
       );
       const geminiConfigured = Boolean((process.env.GEMINI_API_KEY || '').trim());
+
+      let firebaseConfig = null;
+      if (process.env.FIREBASE_CONFIG_JSON) {
+        try {
+          firebaseConfig = JSON.parse(process.env.FIREBASE_CONFIG_JSON);
+        } catch (e) {}
+      } else if (process.env.FIREBASE_API_KEY && process.env.FIREBASE_AUTH_DOMAIN && process.env.FIREBASE_PROJECT_ID) {
+        firebaseConfig = {
+          apiKey: process.env.FIREBASE_API_KEY.trim(),
+          authDomain: process.env.FIREBASE_AUTH_DOMAIN.trim(),
+          projectId: process.env.FIREBASE_PROJECT_ID.trim(),
+          storageBucket: (process.env.FIREBASE_STORAGE_BUCKET || '').trim(),
+          messagingSenderId: (process.env.FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+          appId: (process.env.FIREBASE_APP_ID || '').trim()
+        };
+      }
+
+      const authorizedRaw = (process.env.AUTHORIZED_EMAILS || '').trim();
+      const authorizedUsers = authorizedRaw
+        ? authorizedRaw
+            .split(/\r?\n|,/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((entry) => {
+              const parts = entry.split(':').map((p) => p.trim());
+              return {
+                email: parts[0],
+                name: parts[0],
+                role: (parts[1] || 'agent').toLowerCase() === 'admin' ? 'admin' : 'agent'
+              };
+            })
+            .filter((u) => u.email.includes('@'))
+        : null;
+
       return json(200, {
         netlifyBackend: true,
         googleClientId,
         driveConfigured,
         geminiConfigured,
-        driveFolderName: (process.env.DRIVE_FOLDER_NAME || 'BioLink_Agritech_CRM').trim()
+        driveFolderName: (process.env.DRIVE_FOLDER_NAME || 'BioLink_Agritech_CRM').trim(),
+        firebaseConfig,
+        authorizedUsers
       });
     }
 

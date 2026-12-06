@@ -60,20 +60,51 @@ async function verifyCaller(event) {
     throw Object.assign(new Error('Missing Google authorization token.'), { statusCode: 401 });
   }
 
-  const infoRes = await fetch(
-    'https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=' + encodeURIComponent(token)
-  );
-  if (!infoRes.ok) {
-    throw Object.assign(new Error('Invalid or expired Google token. Please sign in again.'), {
-      statusCode: 401
-    });
-  }
-  const info = await infoRes.json();
+  let info = null;
+  const fbApiKey = (process.env.FIREBASE_API_KEY || '').trim();
 
-  const expectedClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
-  const tokenAud = info.aud || info.azp || '';
-  if (expectedClientId && tokenAud !== expectedClientId) {
-    throw Object.assign(new Error('Google token client mismatch.'), { statusCode: 403 });
+  // Support Firebase ID tokens (JWT with 3 segments) when FIREBASE_API_KEY is configured
+  if (token.split('.').length === 3 && fbApiKey) {
+    const fbRes = await fetch(
+      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(fbApiKey),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: token })
+      }
+    );
+    if (!fbRes.ok) {
+      throw Object.assign(new Error('Invalid or expired Firebase session. Please sign in again.'), {
+        statusCode: 401
+      });
+    }
+    const fbData = await fbRes.json();
+    const u = fbData && fbData.users && fbData.users[0];
+    if (!u || !u.email) {
+      throw Object.assign(new Error('Firebase user email missing.'), { statusCode: 401 });
+    }
+    info = {
+      email: u.email,
+      email_verified: String(Boolean(u.emailVerified)),
+      name: u.displayName || u.email,
+      isFirebase: true
+    };
+  } else {
+    const infoRes = await fetch(
+      'https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=' + encodeURIComponent(token)
+    );
+    if (!infoRes.ok) {
+      throw Object.assign(new Error('Invalid or expired Google token. Please sign in again.'), {
+        statusCode: 401
+      });
+    }
+    info = await infoRes.json();
+
+    const expectedClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const tokenAud = info.aud || info.azp || '';
+    if (expectedClientId && tokenAud !== expectedClientId) {
+      throw Object.assign(new Error('Google token client mismatch.'), { statusCode: 403 });
+    }
   }
 
   if (String(info.email_verified) !== 'true' || !info.email) {
@@ -95,17 +126,19 @@ async function verifyCaller(event) {
     if (match) role = match.role;
   }
 
-  let displayName = info.email;
-  try {
-    const profRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: 'Bearer ' + token }
-    });
-    if (profRes.ok) {
-      const prof = await profRes.json();
-      displayName = prof.name || info.email;
+  let displayName = info.name || info.email;
+  if (!info.isFirebase) {
+    try {
+      const profRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      if (profRes.ok) {
+        const prof = await profRes.json();
+        displayName = prof.name || info.email;
+      }
+    } catch (e) {
+      // Non-fatal; email is already verified
     }
-  } catch (e) {
-    // Non-fatal; email is already verified
   }
 
   return { email: info.email, name: displayName, role };

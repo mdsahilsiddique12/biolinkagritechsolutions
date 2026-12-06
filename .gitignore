@@ -1,0 +1,8 @@
+.env
+.env.*
+Refresh Token.txt
+*Refresh*Token*.txt
+client_secret*.json
+*.pem
+node_modules
+.DS_Store
