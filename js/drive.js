@@ -77,10 +77,10 @@ window.BioLinkDrive = (function () {
     return res;
   }
 
-  async function requestAccessToken(clientId, promptMode) {
+  async function requestTokenWithScopes(clientId, scopes, promptMode, saveToDriveSession) {
     var cleanClientId = String(clientId || '').trim();
     if (!cleanClientId) {
-      throw new Error('Enter your Google OAuth Client ID in Settings first.');
+      throw new Error('Google OAuth Client ID is not configured.');
     }
     await loadGisScript();
 
@@ -88,15 +88,20 @@ window.BioLinkDrive = (function () {
       try {
         var client = window.google.accounts.oauth2.initTokenClient({
           client_id: cleanClientId,
-          scope: SCOPES,
+          scope: scopes,
           callback: function (resp) {
             if (!resp || resp.error) {
               reject(new Error((resp && (resp.error_description || resp.error)) || 'Google authorization cancelled.'));
               return;
             }
-            session.accessToken = resp.access_token;
-            session.expiresAt = Date.now() + (Number(resp.expires_in || 3600) * 1000);
-            resolve(resp.access_token);
+            if (saveToDriveSession) {
+              session.accessToken = resp.access_token;
+              session.expiresAt = Date.now() + (Number(resp.expires_in || 3600) * 1000);
+            }
+            resolve({
+              accessToken: resp.access_token,
+              expiresAt: Date.now() + (Number(resp.expires_in || 3600) * 1000)
+            });
           }
         });
         client.requestAccessToken({ prompt: promptMode || '' });
@@ -104,6 +109,20 @@ window.BioLinkDrive = (function () {
         reject(err);
       }
     });
+  }
+
+  async function requestAccessToken(clientId, promptMode) {
+    var res = await requestTokenWithScopes(clientId, SCOPES, promptMode, true);
+    return res.accessToken;
+  }
+
+  async function requestIdentityToken(clientId, promptMode) {
+    return await requestTokenWithScopes(
+      clientId,
+      'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+      promptMode,
+      false
+    );
   }
 
   async function fetchUserProfile() {
@@ -319,6 +338,7 @@ window.BioLinkDrive = (function () {
     getSession: function () { return session; },
     isConnected: isConnected,
     requestAccessToken: requestAccessToken,
+    requestIdentityToken: requestIdentityToken,
     fetchUserProfile: fetchUserProfile,
     pullLeads: pullLeads,
     pushLeads: pushLeads,

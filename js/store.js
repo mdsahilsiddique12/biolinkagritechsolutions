@@ -153,7 +153,11 @@ window.BioLinkStore = (function () {
   ];
 
   var state = {
-    mode: 'local', // 'local' | 'firebase'
+    mode: 'local', // 'local' | 'firebase' | 'netlify'
+    netlifyAvailable: false,
+    netlifyConfig: null,
+    netlifyToken: '',
+    netlifyTokenExpiresAt: 0,
     driveConnected: false,
     driveStatus: 'disconnected', // 'disconnected' | 'syncing' | 'synced' | 'error'
     driveError: '',
@@ -169,21 +173,25 @@ window.BioLinkStore = (function () {
   };
 
   function getDefaultSettings() {
+    var cfg = window.BioLinkConfig || {};
+    var fb = cfg.firebaseConfig || {};
     return {
       geminiApiKey: '',
-      geminiModel: 'gemini-2.5-flash',
-      defaultLanguage: 'Hinglish',
-      googleClientId: '',
-      driveFolderId: '',
-      driveFolderName: 'BioLink_Agritech_CRM',
-      authorizedUsers: DEFAULT_AUTHORIZED.slice(),
+      geminiModel: cfg.geminiModel || 'gemini-2.5-flash',
+      defaultLanguage: cfg.defaultLanguage || 'Hinglish',
+      googleClientId: cfg.googleClientId || '',
+      driveFolderId: cfg.driveFolderId || '',
+      driveFolderName: cfg.driveFolderName || 'BioLink_Agritech_CRM',
+      authorizedUsers: Array.isArray(cfg.authorizedUsers) && cfg.authorizedUsers.length
+        ? cfg.authorizedUsers.slice()
+        : DEFAULT_AUTHORIZED.slice(),
       firebaseConfig: {
-        apiKey: '',
-        authDomain: '',
-        projectId: '',
-        storageBucket: '',
-        messagingSenderId: '',
-        appId: ''
+        apiKey: fb.apiKey || '',
+        authDomain: fb.authDomain || '',
+        projectId: fb.projectId || '',
+        storageBucket: fb.storageBucket || '',
+        messagingSenderId: fb.messagingSenderId || '',
+        appId: fb.appId || ''
       }
     };
   }
@@ -300,6 +308,17 @@ window.BioLinkStore = (function () {
 
     if (driveMatch && driveMatch[1]) {
       var fileId = driveMatch[1];
+      if (state.mode === 'netlify' && state.netlifyToken) {
+        return {
+          playableUrl:
+            '/.netlify/functions/crm?action=audio&fileId=' +
+            encodeURIComponent(fileId) +
+            '&token=' +
+            encodeURIComponent(state.netlifyToken),
+          externalUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view',
+          isDrive: true
+        };
+      }
       var Drive = window.BioLinkDrive;
       if (Drive && Drive.isConnected()) {
         try {
@@ -421,8 +440,110 @@ window.BioLinkStore = (function () {
       });
   }
 
+  async function netlifyFetch(action, options) {
+    if (!state.netlifyToken || Date.now() >= state.netlifyTokenExpiresAt - 10000) {
+      throw new Error('Google session expired. Please sign in again.');
+    }
+    var opts = Object.assign({}, options || {});
+    opts.headers = Object.assign({}, opts.headers || {}, {
+      Authorization: 'Bearer ' + state.netlifyToken
+    });
+    var res = await fetch('/.netlify/functions/crm?action=' + encodeURIComponent(action), opts);
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      throw new Error(data.error || ('Server error (' + res.status + ')'));
+    }
+    return data;
+  }
+
+  async function refreshNetlifyLeads() {
+    if (state.mode !== 'netlify' || !state.netlifyToken) return;
+    state.driveStatus = 'syncing';
+    notify();
+    try {
+      var data = await netlifyFetch('leads');
+      state.leads = Array.isArray(data.leads) ? data.leads : [];
+      state.driveStatus = 'synced';
+      state.driveLastSyncAt = data.updatedAt || new Date().toISOString();
+      state.driveError = '';
+      notify();
+      return state.leads;
+    } catch (err) {
+      state.driveStatus = 'error';
+      state.driveError = err.message;
+      notify();
+      throw err;
+    }
+  }
+
+  async function signInNetlifyTeam() {
+    var cfg = state.netlifyConfig || {};
+    var clientId = cfg.googleClientId || loadSettings().googleClientId;
+    if (!clientId) {
+      throw new Error('GOOGLE_CLIENT_ID is not configured on Netlify.');
+    }
+    var Drive = window.BioLinkDrive;
+    if (!Drive) throw new Error('Google Identity module not loaded.');
+
+    var tokenObj = await Drive.requestIdentityToken(clientId, '');
+    state.netlifyToken = tokenObj.accessToken;
+    state.netlifyTokenExpiresAt = tokenObj.expiresAt;
+
+    try {
+      var me = await netlifyFetch('me');
+      state.user = Object.assign({}, me.user, { provider: 'netlify-google' });
+      try {
+        sessionStorage.setItem('biolink_nf_token', JSON.stringify({
+          token: state.netlifyToken,
+          expiresAt: state.netlifyTokenExpiresAt,
+          user: state.user
+        }));
+      } catch (e) {}
+      state.mode = 'netlify';
+      state.driveConnected = Boolean(cfg.driveConfigured);
+      await refreshNetlifyLeads();
+      return state.user;
+    } catch (err) {
+      state.netlifyToken = '';
+      state.netlifyTokenExpiresAt = 0;
+      state.user = null;
+      throw err;
+    }
+  }
+
   async function init() {
     var settings = loadSettings();
+
+    // 1. Auto-detect Netlify Shared Team Backend (for deployed multi-user site)
+    if (window.location && window.location.protocol !== 'file:') {
+      try {
+        var cfgRes = await fetch('/.netlify/functions/crm?action=config', { cache: 'no-store' });
+        if (cfgRes.ok) {
+          var nfCfg = await cfgRes.json();
+          if (nfCfg && nfCfg.netlifyBackend && nfCfg.driveConfigured) {
+            state.netlifyAvailable = true;
+            state.netlifyConfig = nfCfg;
+            state.mode = 'netlify';
+            try {
+              var cached = JSON.parse(sessionStorage.getItem('biolink_nf_token') || 'null');
+              if (cached && cached.token && cached.user && Date.now() < cached.expiresAt - 15000) {
+                state.netlifyToken = cached.token;
+                state.netlifyTokenExpiresAt = cached.expiresAt;
+                state.user = cached.user;
+                state.driveConnected = true;
+                await refreshNetlifyLeads();
+                return;
+              }
+            } catch (e) {}
+            notify();
+            return;
+          }
+        }
+      } catch (e) {
+        // Not running on Netlify Functions; continue to Firebase or Local mode
+      }
+    }
+
     if (isFirebaseConfigured(settings)) {
       try {
         await ensureFirebaseReady();
@@ -629,7 +750,10 @@ window.BioLinkStore = (function () {
     if (window.BioLinkDrive) {
       window.BioLinkDrive.disconnect();
     }
+    try { sessionStorage.removeItem('biolink_nf_token'); } catch (e) {}
     localStorage.removeItem(SESSION_KEY);
+    state.netlifyToken = '';
+    state.netlifyTokenExpiresAt = 0;
     state.user = null;
     state.driveConnected = false;
     state.driveStatus = 'disconnected';
@@ -644,6 +768,21 @@ window.BioLinkStore = (function () {
       id: leadData.id || ('lead-' + Date.now()),
       updatedAt: now
     });
+
+    if (state.mode === 'netlify') {
+      state.driveStatus = 'syncing';
+      notify();
+      var res = await netlifyFetch('saveLead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead: record })
+      });
+      state.leads = Array.isArray(res.leads) ? res.leads : state.leads;
+      state.driveStatus = 'synced';
+      state.driveLastSyncAt = new Date().toISOString();
+      notify();
+      return res.lead || record;
+    }
 
     if (state.mode === 'firebase' && state.db) {
       var docRef = state.db.collection('leads').doc(record.id);
@@ -669,6 +808,16 @@ window.BioLinkStore = (function () {
   }
 
   async function deleteLead(leadId) {
+    if (state.mode === 'netlify') {
+      var res = await netlifyFetch('deleteLead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadId: leadId })
+      });
+      state.leads = Array.isArray(res.leads) ? res.leads : state.leads.filter(function (l) { return l.id !== leadId; });
+      notify();
+      return;
+    }
     if (state.mode === 'firebase' && state.db) {
       await state.db.collection('leads').doc(leadId).delete();
       return;
@@ -681,7 +830,37 @@ window.BioLinkStore = (function () {
     }
   }
 
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        var idx = result.indexOf(',');
+        resolve(idx >= 0 ? result.slice(idx + 1) : result);
+      };
+      reader.onerror = function () { reject(new Error('Failed to read audio file.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
   async function uploadCallRecording(leadId, file) {
+    if (state.mode === 'netlify') {
+      if (file.size > 4.2 * 1024 * 1024) {
+        throw new Error('File exceeds 4 MB direct upload limit; upload to Google Drive and paste the link below.');
+      }
+      var b64 = await fileToBase64(file);
+      var res = await netlifyFetch('uploadAudio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          leadId: leadId,
+          fileName: file.name,
+          mimeType: file.type || 'audio/mpeg',
+          base64Data: b64
+        })
+      });
+      return res.viewUrl;
+    }
     var Drive = window.BioLinkDrive;
     if (Drive && Drive.isConnected()) {
       var settings = loadSettings();
@@ -703,6 +882,16 @@ window.BioLinkStore = (function () {
   }
 
   async function seedSampleLeadsToStore() {
+    if (state.mode === 'netlify') {
+      var res = await netlifyFetch('importLeads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leads: SEED_LEADS })
+      });
+      state.leads = Array.isArray(res.leads) ? res.leads : SEED_LEADS.slice();
+      notify();
+      return;
+    }
     if (state.mode === 'firebase' && state.db) {
       var batch = state.db.batch();
       SEED_LEADS.forEach(function (lead) {
@@ -855,6 +1044,17 @@ window.BioLinkStore = (function () {
       throw new Error('No valid leads found in CSV.');
     }
 
+    if (state.mode === 'netlify') {
+      var nfRes = await netlifyFetch('importLeads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leads: imported })
+      });
+      state.leads = Array.isArray(nfRes.leads) ? nfRes.leads : state.leads;
+      notify();
+      return imported.length;
+    }
+
     if (state.mode === 'firebase' && state.db) {
       var batch = state.db.batch();
       imported.forEach(function (lead) {
@@ -883,9 +1083,16 @@ window.BioLinkStore = (function () {
     saveSettings: saveSettings,
     isFirebaseConfigured: isFirebaseConfigured,
     isGoogleDriveConfigured: isGoogleDriveConfigured,
+    getNetlifyAuthToken: function () {
+      return state.mode === 'netlify' && state.netlifyConfig && state.netlifyConfig.geminiConfigured
+        ? state.netlifyToken
+        : '';
+    },
     subscribe: subscribe,
     init: init,
     signInWithGoogle: signInWithGoogle,
+    signInNetlifyTeam: signInNetlifyTeam,
+    refreshNetlifyLeads: refreshNetlifyLeads,
     signInDemo: signInDemo,
     connectGoogleDrive: connectGoogleDrive,
     syncToDrive: syncToDrive,

@@ -361,9 +361,10 @@
     var settings = Store.loadSettings();
     var prod = Specs.getProduct(lead.product);
 
+    var nfToken = Store.getNetlifyAuthToken();
     btn.disabled = true;
     btn.textContent = 'Generating Script...';
-    $('ai-source-tag').textContent = settings.geminiApiKey ? 'Calling Gemini API...' : 'Building script...';
+    $('ai-source-tag').textContent = (nfToken || settings.geminiApiKey) ? 'Calling Gemini API...' : 'Building script...';
 
     try {
       var result = await AI.generateCallScript(
@@ -371,7 +372,8 @@
         prod,
         lang,
         settings.geminiApiKey,
-        settings.geminiModel
+        settings.geminiModel,
+        nfToken
       );
       ui.aiCache[lead.id + '_' + lang] = result;
       renderAiResult(result);
@@ -513,11 +515,26 @@
   function renderAppState(state) {
     var fbConfigured = Store.isFirebaseConfigured();
     var driveConfigured = Store.isGoogleDriveConfigured();
-    $('auth-mode-hint').textContent = fbConfigured
-      ? 'Firebase Google Sign-In is active. Only authorized BioLink emails can access leads.'
-      : driveConfigured
-        ? 'Google Drive OAuth is ready. Click "Sign in & Sync with Google Drive" or use Local Access below.'
-        : 'Add Firebase Config or Google OAuth Client ID in Settings for Cloud Sync, or use Authorized Local Access below.';
+    var netlifyMode = state.mode === 'netlify' && state.netlifyAvailable;
+
+    if (netlifyMode) {
+      $('btn-netlify-signin').classList.remove('hidden');
+      $('btn-google-signin').classList.add('hidden');
+      $('btn-drive-signin').classList.add('hidden');
+      $('auth-demo-box').classList.add('hidden');
+      $('auth-mode-hint').textContent =
+        'BioLink Shared Team Mode is active on Netlify. Sign in with your authorized Google account to access the shared Drive CRM.';
+    } else {
+      $('btn-netlify-signin').classList.add('hidden');
+      $('btn-google-signin').classList.remove('hidden');
+      $('btn-drive-signin').classList.remove('hidden');
+      $('auth-demo-box').classList.remove('hidden');
+      $('auth-mode-hint').textContent = fbConfigured
+        ? 'Firebase Google Sign-In is active. Only authorized BioLink emails can access leads.'
+        : driveConfigured
+          ? 'Google Drive OAuth is ready. Click "Sign in & Sync with Google Drive" or use Local Access below.'
+          : 'Add Firebase Config or Google OAuth Client ID in Settings for Cloud Sync, or use Authorized Local Access below.';
+    }
 
     $('btn-google-signin').disabled = !fbConfigured;
     $('btn-drive-signin').disabled = !driveConfigured;
@@ -531,7 +548,11 @@
     $('auth-screen').classList.add('hidden');
     $('app-shell').classList.remove('hidden');
 
-    var modeLabel = state.mode === 'firebase' ? 'Firebase Live' : 'Local Mode';
+    var modeLabel = state.mode === 'netlify'
+      ? 'Netlify Shared Team'
+      : state.mode === 'firebase'
+        ? 'Firebase Live'
+        : 'Local Mode';
     if (state.driveConnected) {
       modeLabel += state.driveStatus === 'syncing'
         ? ' + Drive Syncing...'
@@ -540,7 +561,11 @@
           : ' + Drive Synced';
     }
     $('sync-mode-pill').textContent = modeLabel;
-    $('btn-drive-sync').textContent = state.driveConnected ? 'Sync Drive' : 'Connect Drive';
+    $('btn-drive-sync').textContent = state.mode === 'netlify'
+      ? 'Refresh Leads'
+      : state.driveConnected
+        ? 'Sync Drive'
+        : 'Connect Drive';
     $('user-badge').textContent = state.user.name + ' (' + state.user.role.toUpperCase() + ')';
 
     renderKpis(state.leads || []);
@@ -563,6 +588,16 @@
   // --- Event Binding ---
   function bindEvents() {
     // Auth buttons
+    $('btn-netlify-signin').addEventListener('click', async function () {
+      $('auth-error').classList.add('hidden');
+      try {
+        await Store.signInNetlifyTeam();
+      } catch (err) {
+        $('auth-error').textContent = err.message;
+        $('auth-error').classList.remove('hidden');
+      }
+    });
+
     $('btn-google-signin').addEventListener('click', async function () {
       $('auth-error').classList.add('hidden');
       try {
@@ -584,6 +619,14 @@
     });
 
     $('btn-drive-sync').addEventListener('click', async function () {
+      if (Store.getState().mode === 'netlify') {
+        try {
+          await Store.refreshNetlifyLeads();
+        } catch (err) {
+          window.alert('Refresh failed: ' + err.message);
+        }
+        return;
+      }
       if (!Store.isGoogleDriveConfigured()) {
         openSettingsModal();
         return;

@@ -2,27 +2,53 @@
 
 Lightweight, high-contrast, zero-build web application built with HTML5, CSS3, and Vanilla JavaScript for fast performance on older laptops and mobile browsers.
 
-## Features Implemented
-- **Products & Pre-Loaded Lab Test Sheets**: `Solid FOM` (Organic Carbon > 14%, Moisture < 25%, pH 6.5–8.0, C:N < 20:1), `Corn DDGS`, `Rice DDGS`, `Molasses`, and `Sea Buckthorn`.
-- **Google Drive Cloud Sync & Audio Storage**:
-  - Connects via Google Identity Services OAuth2 (`drive.file` scope) to auto-create `BioLink_Agritech_CRM/biolink_crm_leads.json` and `BioLink_Agritech_CRM/Call_Recordings/`.
-  - Automatically syncs every added/edited lead, outcome tag, note, follow-up date, and CSV import to Google Drive.
-  - Uploads `.mp3` / `.m4a` / `.wav` call recordings directly into Google Drive and streams them inline in the browser's `<audio>` player.
-- **Authentication & Access Control**: Supports Google Sign-In via Firebase Auth OR Google Drive OAuth with an authorized agent/admin email allowlist, plus zero-config Local/Demo sign-in for immediate testing.
-- **Two-Pane Agent Calling Dashboard**:
-  - **Left Pane**: Mandatory Pitch Checklist (Product, Quoted Rate, MOQ 15 Tonnes, Transport Terms), Lab Test Sheet viewer with 1-click **Send Specs via WhatsApp**, and **Generate AI Call Script & Q&A** (Hinglish, Hindi, or English) powered by the Google Gemini API (with smart offline fallback if no key is configured).
-  - **Right Pane**: 1-click color-coded outcome buttons (`Positive`, `Follow-up Needed`, `Negative`, `No Answer`, `Wrong Number`), audio recording upload + Google Drive link input with inline `<audio>` player, call notes, and next follow-up date.
-- **Top Filter Bar & Bulk CSV Import/Export**: Filter leads by Call Status, Product, Follow-up Date (`Today`, `Overdue`, `Upcoming`, or exact date), search, import bulk customer lists via CSV, and export full CRM records to CSV.
+## Architecture (Netlify Shared Team Mode + Local Mode)
+- **Netlify Shared Team Mode (Recommended for All Users)**:
+  - Serverless functions in `netlify/functions/crm.js` and `netlify/functions/gemini.js` connect **all authorized calling agents and admins** to **one shared company Google Drive folder** (`BioLink_Agritech_CRM/biolink_crm_leads.json` + `Call_Recordings/`) and **one shared Gemini API key**.
+  - Agents simply open the Netlify URL, click **Sign in with Google (BioLink Team Shared Drive)**, and immediately share live leads & call recordings—**zero manual settings entry required on any agent's laptop or phone**.
+- **Local Mode (`node server.cjs`)**:
+  - Works out of the box at `http://localhost:8123/` using `localStorage` + `IndexedDB` (with optional personal Google Drive OAuth or Firebase).
 
-## Quick Start
-1. **Run Locally**:
-   - `node server.cjs` (serves at `http://localhost:8123/`).
-2. **Connect Google Drive (Database + Audio Recordings)**:
-   - In Google Cloud Console, enable **Google Drive API** and create an **OAuth 2.0 Client ID (Web Application)** with Authorized JavaScript Origins including `http://localhost:8123` and your live Netlify/Vercel URL.
-   - Open **Settings** in the app, paste your **Google OAuth Client ID**, and click **Connect & Sync Drive Now** (or use **Sign in & Sync with Google Drive** on the login card).
-3. **Connect Google Gemini API (Free Tier)**:
-   - Get a free key from Google AI Studio (`aistudio.google.com`) and paste it in **Settings**.
-4. **Optional Firebase (Multi-Agent Real-Time Firestore)**:
-   - Enable **Authentication (Google Provider)**, **Firestore Database**, and **Storage**, deploy `firestore.rules` and `storage.rules`, and paste your `firebaseConfig` snippet in **Settings**.
-5. **Deploy (`etelecom` Branch)**:
-   - Deploy the `etelecom` branch of `https://github.com/mdsahilsiddique12/biolinkagritechsolutions.git` directly to Netlify (`netlify.toml` publishes `.`) or Vercel without affecting the `main` branch.
+## Detailed Netlify Deployment & Shared Google Drive Setup (All Users)
+
+### 1. Google Cloud Console Setup (One-Time)
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) and create/select a project.
+2. **Enable Google Drive API**: `APIs & Services -> Library -> Google Drive API -> Enable`.
+3. **Configure OAuth Consent Screen**:
+   - `APIs & Services -> OAuth consent screen -> External`.
+   - Add App Name (`BioLink Agritech CRM`), support email, and save.
+   - Add **all authorized agents' & admins' Gmail addresses** under **Test users** (or publish the app).
+4. **Create OAuth 2.0 Web Client**:
+   - `APIs & Services -> Credentials -> + CREATE CREDENTIALS -> OAuth client ID -> Web application`.
+   - Under **Authorized JavaScript origins**, add:
+     - `https://<your-netlify-site>.netlify.app`
+     - `http://localhost:8123`
+   - Under **Authorized redirect URIs**, add:
+     - `https://developers.google.com/oauthplayground` *(used once in Step 2 below to generate the Drive Refresh Token)*
+   - Save and copy your **Client ID** and **Client Secret**.
+
+### 2. Generate the Company Google Drive Refresh Token (One-Time)
+1. Open [Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground/).
+2. Click the **Gear icon (top right)** -> check **"Use your own OAuth credentials"** -> paste your **OAuth Client ID** and **OAuth Client Secret**.
+3. On the left under Step 1, enter scope:
+   `https://www.googleapis.com/auth/drive.file`
+   and click **Authorize APIs**.
+4. Sign in with the **company Gmail account** whose Google Drive will store all CRM data and recordings, and allow access.
+5. In Step 2, click **Exchange authorization code for tokens** and copy the **`Refresh token`**.
+
+### 3. Deploy the `etelecom` Branch on Netlify
+1. In Netlify Dashboard -> **Add new site -> Import an existing project -> GitHub** -> select `mdsahilsiddique12/biolinkagritechsolutions`.
+2. Set **Branch to deploy**: `etelecom` *(leaves `main` untouched for your primary BioLink website)*.
+   - **Build command**: *(leave empty)*
+   - **Publish directory**: `.`
+   - **Functions directory**: `netlify/functions`
+3. Go to **Site configuration -> Environment variables** and add:
+   - `GOOGLE_CLIENT_ID` = *(your OAuth Client ID)*
+   - `GOOGLE_CLIENT_SECRET` = *(your OAuth Client Secret)*
+   - `DRIVE_REFRESH_TOKEN` = *(refresh token from Step 2)*
+   - `DRIVE_FOLDER_NAME` = `BioLink_Agritech_CRM` *(optional, or set `DRIVE_FOLDER_ID`)*
+   - `AUTHORIZED_EMAILS` = `admin@gmail.com:admin, agent1@gmail.com:agent, agent2@gmail.com:agent`
+   - `GEMINI_API_KEY` = *(your Google AI Studio Gemini API key)*
+4. Click **Deploys -> Trigger deploy -> Deploy site**.
+
+Every authorized agent can now open your Netlify URL, sign in with Google in 1 click, and share the same central Google Drive database, call recordings, and Gemini AI Pitch Assistant.

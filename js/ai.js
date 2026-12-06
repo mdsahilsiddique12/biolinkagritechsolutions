@@ -142,13 +142,40 @@ window.BioLinkAI = (function () {
     };
   }
 
-  async function generateCallScript(lead, productInfo, language, apiKey, modelName) {
+  async function generateCallScript(lead, productInfo, language, apiKey, modelName, netlifyAuthToken) {
     var cleanKey = String(apiKey || '').trim();
+    var model = String(modelName || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+    var prompt = buildPrompt(lead, productInfo, language);
+
+    if (netlifyAuthToken) {
+      var nfRes = await fetch('/.netlify/functions/gemini', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + netlifyAuthToken
+        },
+        body: JSON.stringify({ prompt: prompt, model: model })
+      });
+      if (nfRes.ok) {
+        var nfData = await nfRes.json();
+        return {
+          source: 'gemini',
+          model: nfData.model || model,
+          language: language,
+          openingPitch: nfData.openingPitch || '',
+          objections: Array.isArray(nfData.objections) ? nfData.objections.slice(0, 3) : []
+        };
+      }
+      if (!cleanKey) {
+        var nfErr = await nfRes.text();
+        throw new Error('Netlify Gemini error (' + nfRes.status + '): ' + nfErr.slice(0, 180));
+      }
+    }
+
     if (!cleanKey) {
       return generateFallbackScript(lead, productInfo, language);
     }
 
-    var model = String(modelName || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
     var endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
       encodeURIComponent(model) +
@@ -159,7 +186,7 @@ window.BioLinkAI = (function () {
       contents: [
         {
           role: 'user',
-          parts: [{ text: buildPrompt(lead, productInfo, language) }]
+          parts: [{ text: prompt }]
         }
       ],
       generationConfig: {
