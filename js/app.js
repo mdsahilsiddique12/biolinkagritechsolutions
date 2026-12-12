@@ -14,7 +14,11 @@
     pendingRecordingUrl: '',
     pendingRecordingName: '',
     pendingStatus: 'Follow-up Needed',
-    aiCache: {} // keyed by leadId + '_' + language
+    activePreset: 'all',
+    timerSeconds: 0,
+    timerInterval: null,
+    aiCache: {}, // keyed by leadId + '_' + language
+    qaCache: {}  // keyed by leadId + '_' + language + '_' + question
   };
 
   function $(id) {
@@ -55,8 +59,23 @@
     var datePreset = $('filter-date-preset').value;
     var exactDate = $('filter-exact-date').value;
     var today = todayIso();
+    var state = Store.getState();
+    var myName = (state.user && state.user.name ? state.user.name.replace(/\s*\(.*\)$/, '') : '').toLowerCase();
 
     return leads.filter(function (lead) {
+      if (ui.activePreset === 'due') {
+        if (!lead.nextFollowUpDate || lead.nextFollowUpDate > today || lead.callStatus === 'Negative' || lead.callStatus === 'Wrong Number') {
+          return false;
+        }
+      } else if (ui.activePreset === 'positive') {
+        if (lead.callStatus !== 'Positive') return false;
+      } else if (ui.activePreset === 'mine' && myName) {
+        var assigned = String(lead.assignedAgent || '').toLowerCase();
+        if (!assigned || myName.indexOf(assigned) === -1 && assigned.indexOf(myName.split(' ')[0]) === -1) {
+          return false;
+        }
+      }
+
       if (status && lead.callStatus !== status) return false;
       if (product && lead.product !== product) return false;
 
@@ -94,9 +113,17 @@
     var follow = 0;
     var due = 0;
     var neg = 0;
+    var posTons = 0;
+    var posValue = 0;
 
     allLeads.forEach(function (l) {
-      if (l.callStatus === 'Positive') pos++;
+      if (l.callStatus === 'Positive') {
+        pos++;
+        var vol = Number(l.monthlyVolume) || 15;
+        var price = Number(l.quotedPrice) || 0;
+        posTons += vol;
+        posValue += vol * price;
+      }
       if (l.callStatus === 'Follow-up Needed') follow++;
       if (l.callStatus === 'Negative') neg++;
       if (l.nextFollowUpDate && l.nextFollowUpDate <= today && l.callStatus !== 'Negative' && l.callStatus !== 'Wrong Number') {
@@ -109,6 +136,12 @@
     $('kpi-followup').textContent = follow;
     $('kpi-due').textContent = due;
     $('kpi-negative').textContent = neg;
+    var valText = posValue >= 100000
+      ? ' · Rs.' + (posValue / 100000).toFixed(1) + 'L/mo'
+      : posValue > 0
+        ? ' · Rs.' + posValue.toLocaleString('en-IN')
+        : '';
+    $('kpi-pipeline').textContent = posTons + ' T' + valText;
   }
 
   function renderLeadsTable() {
@@ -175,6 +208,66 @@
     }) || null;
   }
 
+  function formatDuration(sec) {
+    var m = Math.floor((sec || 0) / 60);
+    var s = (sec || 0) % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function stopCallTimer(resetValue) {
+    if (ui.timerInterval) {
+      clearInterval(ui.timerInterval);
+      ui.timerInterval = null;
+    }
+    if (resetValue) ui.timerSeconds = 0;
+    var pill = $('call-timer-pill');
+    var btn = $('btn-toggle-timer');
+    if (pill) {
+      pill.textContent = formatDuration(ui.timerSeconds);
+      pill.classList.remove('running');
+    }
+    if (btn) btn.textContent = ui.timerSeconds > 0 ? 'Resume Timer' : 'Start Timer';
+  }
+
+  function startCallTimer() {
+    if (ui.timerInterval) return;
+    var pill = $('call-timer-pill');
+    var btn = $('btn-toggle-timer');
+    if (pill) pill.classList.add('running');
+    if (btn) btn.textContent = 'Pause Timer';
+    ui.timerInterval = setInterval(function () {
+      ui.timerSeconds++;
+      if ($('call-timer-pill')) {
+        $('call-timer-pill').textContent = formatDuration(ui.timerSeconds);
+      }
+    }, 1000);
+  }
+
+  function toggleCallTimer() {
+    if (ui.timerInterval) stopCallTimer(false);
+    else startCallTimer();
+  }
+
+  function startCallingQueue() {
+    var leads = getFilteredLeads();
+    if (!leads.length) {
+      window.alert('No leads match the current filters.');
+      return;
+    }
+    var today = todayIso();
+    var prioritized = leads.slice().sort(function (a, b) {
+      var score = function (l) {
+        if (l.nextFollowUpDate && l.nextFollowUpDate <= today && l.callStatus !== 'Negative' && l.callStatus !== 'Wrong Number') return 0;
+        if (l.callStatus === 'Follow-up Needed') return 1;
+        if (l.callStatus === 'No Answer') return 2;
+        if (l.callStatus === 'Positive') return 3;
+        return 4;
+      };
+      return score(a) - score(b);
+    });
+    openCallingView(prioritized[0].id);
+  }
+
   function openCallingView(leadId) {
     ui.selectedLeadId = leadId;
     var lead = getSelectedLead();
@@ -183,6 +276,8 @@
       return;
     }
 
+    stopCallTimer(true);
+    AI.stopSpeaking();
     $('leads-view').classList.add('hidden');
     $('calling-view').classList.remove('hidden');
 
@@ -191,6 +286,8 @@
 
   function closeCallingView() {
     ui.selectedLeadId = null;
+    stopCallTimer(true);
+    AI.stopSpeaking();
     $('calling-view').classList.add('hidden');
     $('leads-view').classList.remove('hidden');
     renderLeadsTable();
@@ -221,6 +318,8 @@
     var headerBadge = $('call-status-header-badge');
     headerBadge.className = statusClass(lead.callStatus);
     headerBadge.textContent = lead.callStatus || 'Follow-up Needed';
+    var attempts = Number(lead.callAttempts) || (Array.isArray(lead.callHistory) ? lead.callHistory.length : 0);
+    $('call-attempts-pill').textContent = 'Attempts: ' + attempts;
 
     $('btn-tel-call').href = Specs.formatTelLink(lead.phone);
     $('btn-wa-chat').href = Specs.buildWhatsAppChatUrl(lead.phone);
@@ -238,7 +337,7 @@
     $('pitch-transport').textContent = lead.transportTerms || 'Ex-Factory';
     $('pitch-logistics-note').textContent = 'Dispatch & Packing: ' + prod.packing;
 
-    // Left Pane: Lab Test Sheet
+    // Left Pane: Lab Test Sheet & WhatsApp Templates
     $('lab-report-id').textContent = prod.labReportId;
     $('lab-summary').textContent = prod.summary;
     $('lab-specs-tbody').innerHTML = prod.specs.map(function (s) {
@@ -251,8 +350,18 @@
       );
     }).join('');
     $('btn-send-wa-specs').href = Specs.buildWhatsAppSpecsUrl(lead);
+    $('btn-send-wa-followup').href = Specs.buildWhatsAppFollowUpUrl(lead);
+    $('btn-send-wa-dispatch').href = Specs.buildWhatsAppDispatchUrl(lead);
 
-    // Left Pane: AI Script section
+    // Left Pane: Instant Q&A Copilot reset/chips
+    renderQuickQuestionChips();
+    $('qa-answer-box').classList.add('hidden');
+    $('qa-question-input').value = '';
+    $('qa-source-tag').textContent = Store.getNetlifyAuthToken() || settings.geminiApiKey
+      ? 'All-Free + Gemini Live'
+      : '100% Free Built-in AI';
+
+    // Left Pane: AI Script section (auto-populates instant free humanified script if not cached)
     var langSelect = $('ai-language');
     if (!langSelect.dataset.userTouched) {
       langSelect.value = settings.defaultLanguage || 'Hinglish';
@@ -261,13 +370,15 @@
     if (ui.aiCache[cacheKey]) {
       renderAiResult(ui.aiCache[cacheKey]);
     } else {
-      $('ai-output-container').classList.add('hidden');
-      $('ai-source-tag').textContent = settings.geminiApiKey ? 'Gemini Live Ready' : 'Smart Script Ready';
+      var instantScript = AI.generateFallbackScript(lead, prod, langSelect.value);
+      ui.aiCache[cacheKey] = instantScript;
+      renderAiResult(instantScript);
     }
 
-    // Right Pane: Post-Call Logging
+    // Right Pane: Post-Call Logging & History
     ui.pendingStatus = lead.callStatus || 'Follow-up Needed';
     syncOutcomeButtons(ui.pendingStatus);
+    renderCallHistory(lead);
 
     $('log-call-notes').value = lead.callNotes || '';
     $('log-followup-date').value = lead.nextFollowUpDate || '';
@@ -334,22 +445,108 @@
     }
   }
 
+  function renderQuickQuestionChips() {
+    var container = $('qa-quick-chips');
+    if (!container || container.dataset.rendered) return;
+    container.innerHTML = AI.QUICK_QUESTIONS.map(function (q, idx) {
+      return '<button type="button" class="chip-btn js-qa-chip" data-idx="' + idx + '">' + escapeHtml(q.label) + '</button>';
+    }).join('');
+    container.dataset.rendered = '1';
+  }
+
+  function renderCallHistory(lead) {
+    var wrap = $('call-history-wrap');
+    var list = $('call-history-list');
+    var history = Array.isArray(lead.callHistory) ? lead.callHistory : [];
+    if (!history.length) {
+      wrap.classList.add('hidden');
+      list.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    list.innerHTML = history.slice(0, 12).map(function (h) {
+      var when = h.at ? new Date(h.at).toLocaleString() : '';
+      var dur = h.durationSec ? ' · ' + formatDuration(h.durationSec) : '';
+      return (
+        '<div class="history-item">' +
+          '<div class="history-meta">' +
+            '<span>' + escapeHtml(h.status || 'Logged') + dur + '</span>' +
+            '<span class="lead-sub">' + escapeHtml((h.agent || 'Agent') + ' · ' + when) + '</span>' +
+          '</div>' +
+          (h.note ? '<div>' + escapeHtml(h.note) + '</div>' : '') +
+        '</div>'
+      );
+    }).join('');
+  }
+
   function renderAiResult(res) {
     $('ai-output-container').classList.remove('hidden');
     $('ai-source-tag').textContent =
       res.source === 'gemini'
-        ? 'Gemini AI (' + (res.model || 'Flash') + ' · ' + res.language + ')'
-        : 'Offline Smart Script (' + res.language + ')';
+        ? 'Gemini Live AI (' + (res.model || 'Flash') + ' · ' + res.language + ')'
+        : 'All-Free BioLink AI (' + res.language + ')';
+
+    var stagesGrid = $('ai-stages-grid');
+    if (res.stages && (res.stages.greeting || res.stages.valueHook || res.stages.trialClose)) {
+      stagesGrid.classList.remove('hidden');
+      stagesGrid.innerHTML =
+        '<div class="stage-card"><div class="stage-label">1. Warm Greeting</div>' + escapeHtml(res.stages.greeting || '') + '</div>' +
+        '<div class="stage-card"><div class="stage-label">2. Value Hook</div>' + escapeHtml(res.stages.valueHook || '') + '</div>' +
+        '<div class="stage-card"><div class="stage-label">3. Soft Close</div>' + escapeHtml(res.stages.trialClose || '') + '</div>';
+    } else {
+      stagesGrid.classList.add('hidden');
+      stagesGrid.innerHTML = '';
+    }
 
     $('ai-opening-pitch').textContent = res.openingPitch || '';
     $('ai-objections-list').innerHTML = (res.objections || []).map(function (item, i) {
       return (
         '<div class="objection-card">' +
           '<div class="objection-q">Objection ' + (i + 1) + ': "' + escapeHtml(item.objection) + '"</div>' +
-          '<div class="objection-a"><strong>Persuasive Reply:</strong> ' + escapeHtml(item.reply) + '</div>' +
+          '<div class="objection-a"><strong>Humanified Reply:</strong> ' + escapeHtml(item.reply) + '</div>' +
         '</div>'
       );
     }).join('');
+  }
+
+  async function handleAskQuestion(questionText) {
+    var lead = getSelectedLead();
+    if (!lead) return;
+    var q = String(questionText || $('qa-question-input').value || '').trim();
+    if (!q) return;
+
+    $('qa-question-input').value = q;
+    var lang = $('ai-language').value || 'Hinglish';
+    var settings = Store.loadSettings();
+    var prod = Specs.getProduct(lead.product);
+    var nfToken = Store.getNetlifyAuthToken();
+    var btn = $('btn-ask-ai');
+
+    btn.disabled = true;
+    btn.textContent = 'Answering...';
+    $('qa-source-tag').textContent = 'Thinking...';
+
+    try {
+      var res = await AI.answerBuyerQuestion(
+        lead,
+        prod,
+        q,
+        lang,
+        settings.geminiApiKey,
+        settings.geminiModel,
+        nfToken
+      );
+      $('qa-answer-box').classList.remove('hidden');
+      $('qa-answer-text').textContent = res.answer || '';
+      $('qa-follow-tip').textContent = res.followUpTip ? 'Next Move: ' + res.followUpTip : '';
+      $('qa-source-tag').textContent =
+        res.source === 'gemini'
+          ? 'Gemini Live Answer (' + lang + ')'
+          : 'Instant Free AI (' + lang + ')';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Instant Answer';
+    }
   }
 
   async function handleGenerateAi() {
@@ -364,7 +561,7 @@
     var nfToken = Store.getNetlifyAuthToken();
     btn.disabled = true;
     btn.textContent = 'Generating Script...';
-    $('ai-source-tag').textContent = (nfToken || settings.geminiApiKey) ? 'Calling Gemini API...' : 'Building script...';
+    $('ai-source-tag').textContent = (nfToken || settings.geminiApiKey) ? 'Enhancing with Gemini...' : 'Crafting humanified script...';
 
     try {
       var result = await AI.generateCallScript(
@@ -378,27 +575,44 @@
       ui.aiCache[lead.id + '_' + lang] = result;
       renderAiResult(result);
     } catch (err) {
-      // Fall back gracefully while informing the user why Gemini failed
       var fallback = AI.generateFallbackScript(lead, prod, lang);
       ui.aiCache[lead.id + '_' + lang] = fallback;
       renderAiResult(fallback);
-      $('ai-source-tag').textContent = 'Fallback used (' + err.message + ')';
     } finally {
       btn.disabled = false;
       btn.textContent = 'Generate AI Call Script & Q&A';
     }
   }
 
-  async function saveCurrentCallLog(feedbackText) {
+  async function saveCurrentCallLog(feedbackText, isExplicitSave) {
     var lead = getSelectedLead();
     if (!lead) return;
 
+    var state = Store.getState();
+    var noteText = $('log-call-notes').value.trim();
+    var existingHistory = Array.isArray(lead.callHistory) ? lead.callHistory.slice() : [];
+    var nextAttempts = Number(lead.callAttempts) || existingHistory.length;
+
+    if (isExplicitSave) {
+      nextAttempts += 1;
+      existingHistory.unshift({
+        at: new Date().toISOString(),
+        agent: state.user ? state.user.name.replace(/\s*\(.*\)$/, '') : (lead.assignedAgent || 'Agent'),
+        status: ui.pendingStatus,
+        durationSec: ui.timerSeconds || 0,
+        note: noteText
+      });
+      if (existingHistory.length > 30) existingHistory = existingHistory.slice(0, 30);
+    }
+
     var updated = Object.assign({}, lead, {
       callStatus: ui.pendingStatus,
-      callNotes: $('log-call-notes').value.trim(),
+      callNotes: noteText,
       nextFollowUpDate: $('log-followup-date').value,
       recordingUrl: ui.pendingRecordingUrl,
-      recordingName: ui.pendingRecordingName
+      recordingName: ui.pendingRecordingName,
+      callAttempts: nextAttempts,
+      callHistory: existingHistory
     });
 
     $('log-save-status').textContent = 'Saving...';
@@ -407,8 +621,17 @@
       var headerBadge = $('call-status-header-badge');
       headerBadge.className = statusClass(saved.callStatus);
       headerBadge.textContent = saved.callStatus;
+      $('call-attempts-pill').textContent = 'Attempts: ' + (saved.callAttempts || 0);
       $('log-last-updated').textContent = 'Updated: ' + new Date(saved.updatedAt).toLocaleString();
       $('log-save-status').textContent = feedbackText || 'Saved to database';
+      renderCallHistory(saved);
+
+      if (isExplicitSave) {
+        stopCallTimer(true);
+        if ($('chk-auto-next') && $('chk-auto-next').checked) {
+          setTimeout(function () { navigateLead(1); }, 350);
+        }
+      }
     } catch (err) {
       $('log-save-status').textContent = 'Error: ' + err.message;
     }
@@ -723,6 +946,18 @@
       URL.revokeObjectURL(url);
     });
 
+    // Preset Tabs & Start Calling Queue
+    document.querySelectorAll('.preset-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        ui.activePreset = tab.dataset.preset || 'all';
+        document.querySelectorAll('.preset-tab').forEach(function (t) {
+          t.classList.toggle('active', t === tab);
+        });
+        renderLeadsTable();
+      });
+    });
+    $('btn-start-queue').addEventListener('click', startCallingQueue);
+
     // Filters
     ['filter-search', 'filter-status', 'filter-product', 'filter-exact-date'].forEach(function (id) {
       $(id).addEventListener('input', renderLeadsTable);
@@ -739,6 +974,10 @@
     });
 
     $('btn-reset-filters').addEventListener('click', function () {
+      ui.activePreset = 'all';
+      document.querySelectorAll('.preset-tab').forEach(function (t) {
+        t.classList.toggle('active', t.dataset.preset === 'all');
+      });
       $('filter-search').value = '';
       $('filter-status').value = '';
       $('filter-product').value = '';
@@ -755,10 +994,12 @@
       if (row) openCallingView(row.dataset.leadId);
     });
 
-    // Calling header navigation
+    // Calling header navigation & timer
     $('btn-back-leads').addEventListener('click', closeCallingView);
     $('btn-prev-lead').addEventListener('click', function () { navigateLead(-1); });
     $('btn-next-lead').addEventListener('click', function () { navigateLead(1); });
+    $('btn-toggle-timer').addEventListener('click', toggleCallTimer);
+    $('btn-tel-call').addEventListener('click', function () { startCallTimer(); });
     $('btn-edit-current-lead').addEventListener('click', function () {
       var lead = getSelectedLead();
       if (lead) openLeadModal(lead);
@@ -772,7 +1013,7 @@
       }
     });
 
-    // Copy WhatsApp Specs & AI Pitch
+    // Copy WhatsApp Specs & AI Pitch + Voice Playback
     $('btn-copy-wa-specs').addEventListener('click', async function () {
       var lead = getSelectedLead();
       if (!lead) return;
@@ -781,7 +1022,7 @@
         await navigator.clipboard.writeText(text);
         this.textContent = 'Copied!';
         var self = this;
-        setTimeout(function () { self.textContent = 'Copy Specs Text'; }, 1500);
+        setTimeout(function () { self.textContent = 'Copy Specs'; }, 1500);
       } catch (e) {
         window.prompt('Copy WhatsApp Specs text:', text);
       }
@@ -800,17 +1041,74 @@
       }
     });
 
+    $('btn-listen-pitch').addEventListener('click', function () {
+      var text = $('ai-opening-pitch').textContent || '';
+      var lang = $('ai-language').value || 'Hinglish';
+      if (AI.speakText(text, lang)) {
+        $('btn-stop-listen').classList.remove('hidden');
+      }
+    });
+    $('btn-stop-listen').addEventListener('click', function () {
+      AI.stopSpeaking();
+      $('btn-stop-listen').classList.add('hidden');
+    });
+
     $('ai-language').addEventListener('change', function () {
       this.dataset.userTouched = '1';
       var lead = getSelectedLead();
       if (!lead) return;
+      var prod = Specs.getProduct(lead.product);
       var cacheKey = lead.id + '_' + this.value;
-      if (ui.aiCache[cacheKey]) {
-        renderAiResult(ui.aiCache[cacheKey]);
+      if (!ui.aiCache[cacheKey]) {
+        ui.aiCache[cacheKey] = AI.generateFallbackScript(lead, prod, this.value);
       }
+      renderAiResult(ui.aiCache[cacheKey]);
     });
 
     $('btn-generate-ai').addEventListener('click', handleGenerateAi);
+
+    // Instant Live Buyer Q&A Copilot
+    $('qa-quick-chips').addEventListener('click', function (e) {
+      var chip = e.target.closest('.js-qa-chip');
+      if (!chip) return;
+      var item = AI.QUICK_QUESTIONS[Number(chip.dataset.idx)];
+      if (item) handleAskQuestion(item.query);
+    });
+    $('btn-ask-ai').addEventListener('click', function () {
+      handleAskQuestion();
+    });
+    $('qa-question-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAskQuestion();
+      }
+    });
+    $('btn-listen-qa').addEventListener('click', function () {
+      var text = $('qa-answer-text').textContent || '';
+      AI.speakText(text, $('ai-language').value || 'Hinglish');
+    });
+    $('btn-copy-qa').addEventListener('click', async function () {
+      var text = $('qa-answer-text').textContent || '';
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        this.textContent = 'Copied!';
+        var self = this;
+        setTimeout(function () { self.textContent = 'Copy'; }, 1500);
+      } catch (e) {
+        window.prompt('Copy Spoken Reply:', text);
+      }
+    });
+
+    // Quick Note Chips
+    $('quick-note-chips').addEventListener('click', function (e) {
+      var chip = e.target.closest('.js-note-chip');
+      if (!chip) return;
+      var box = $('log-call-notes');
+      var tag = chip.dataset.note || chip.textContent;
+      box.value = box.value.trim() ? box.value.trim() + '; ' + tag : tag;
+      box.focus();
+    });
 
     // Right Pane Outcome Buttons
     document.querySelectorAll('.outcome-btn').forEach(function (btn) {
@@ -870,7 +1168,7 @@
     });
 
     $('btn-save-call-log').addEventListener('click', function () {
-      saveCurrentCallLog('Call log saved');
+      saveCurrentCallLog('Call log saved', true);
     });
 
     // Lead Modal

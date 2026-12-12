@@ -173,6 +173,44 @@ window.BioLinkSpecs = (function () {
     return waPhone ? 'https://wa.me/' + waPhone + '?text=' + msg : 'https://wa.me/?text=' + msg;
   }
 
+  function buildWhatsAppFollowUpUrl(lead) {
+    var prod = getProduct(lead.product);
+    var priceText = lead.quotedPrice ? 'Rs. ' + Number(lead.quotedPrice).toLocaleString('en-IN') + '/Ton' : 'Best Factory Rate';
+    var lines = [
+      'Namaste ' + (lead.contactPerson || 'Sir/Ma\'am') + ',',
+      'Following up from *BioLink Agritech Solutions* regarding *' + (lead.companyName || 'your requirement') + '*.',
+      '',
+      'Just checking if your team reviewed our *' + prod.shortName + '* quote (' + priceText + ', ' + (lead.transportTerms || 'Ex-Factory') + ', MOQ ' + prod.moq + ').',
+      'We have fresh truck-loading slots available for ' + (lead.location || 'your location') + ' this week.',
+      'Let us know a good time for a quick 2-minute call or if you need a sample.',
+      'Regards, ' + (lead.assignedAgent || 'BioLink Agritech Team')
+    ];
+    var waPhone = normalizePhoneForWhatsApp(lead.phone);
+    var msg = encodeURIComponent(lines.join('\n'));
+    return waPhone ? 'https://wa.me/' + waPhone + '?text=' + msg : 'https://wa.me/?text=' + msg;
+  }
+
+  function buildWhatsAppDispatchUrl(lead) {
+    var prod = getProduct(lead.product);
+    var priceText = lead.quotedPrice ? 'Rs. ' + Number(lead.quotedPrice).toLocaleString('en-IN') + '/Ton' : 'Confirmed Rate';
+    var lines = [
+      'Namaste ' + (lead.contactPerson || 'Sir/Ma\'am') + ',',
+      'Thank you for confirming interest with *BioLink Agritech Solutions*!',
+      '',
+      '*Order & Dispatch Checklist:*',
+      '1. Product: *' + prod.name + '* (' + prod.labReportId + ')',
+      '2. Quantity: *' + (lead.monthlyVolume || 15) + ' Tonnes* (MOQ ' + prod.moq + ')',
+      '3. Rate & Terms: *' + priceText + '* (' + (lead.transportTerms || 'Ex-Factory') + ')',
+      '4. Delivery Address: ' + (lead.location || 'Confirmed') + (lead.pinCode ? ' - ' + lead.pinCode : ''),
+      '',
+      'Please share your *GST Certificate & Billing/Unloading Details* so we can schedule truck loading & share live weighbridge/loading video.',
+      'Regards, ' + (lead.assignedAgent || 'BioLink Agritech Team')
+    ];
+    var waPhone = normalizePhoneForWhatsApp(lead.phone);
+    var msg = encodeURIComponent(lines.join('\n'));
+    return waPhone ? 'https://wa.me/' + waPhone + '?text=' + msg : 'https://wa.me/?text=' + msg;
+  }
+
   function buildWhatsAppChatUrl(phone) {
     var waPhone = normalizePhoneForWhatsApp(phone);
     return waPhone ? 'https://wa.me/' + waPhone : 'https://wa.me/';
@@ -189,6 +227,8 @@ window.BioLinkSpecs = (function () {
     formatTelLink: formatTelLink,
     buildWhatsAppSpecsMessage: buildWhatsAppSpecsMessage,
     buildWhatsAppSpecsUrl: buildWhatsAppSpecsUrl,
+    buildWhatsAppFollowUpUrl: buildWhatsAppFollowUpUrl,
+    buildWhatsAppDispatchUrl: buildWhatsAppDispatchUrl,
     buildWhatsAppChatUrl: buildWhatsAppChatUrl
   };
 })();

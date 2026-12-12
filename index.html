@@ -93,7 +93,17 @@
           <div class="kpi-card"><div class="kpi-label">Positive</div><div id="kpi-positive" class="kpi-val" style="color:#15803d;">0</div></div>
           <div class="kpi-card"><div class="kpi-label">Follow-Up Needed</div><div id="kpi-followup" class="kpi-val" style="color:#a16207;">0</div></div>
           <div class="kpi-card"><div class="kpi-label">Due Today / Overdue</div><div id="kpi-due" class="kpi-val" style="color:#0369a1;">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Negative</div><div id="kpi-negative" class="kpi-val" style="color:#b91c1c;">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Positive Pipeline</div><div id="kpi-pipeline" class="kpi-val" style="color:#14532d; font-size:16px;">0 T</div><div id="kpi-negative-sub" class="lead-sub">Negative: <span id="kpi-negative">0</span></div></div>
+        </div>
+
+        <div class="preset-bar">
+          <div class="preset-tabs">
+            <button type="button" class="preset-tab active" data-preset="all">All Leads</button>
+            <button type="button" class="preset-tab" data-preset="due">Due Today &amp; Overdue</button>
+            <button type="button" class="preset-tab" data-preset="positive">Hot / Positive</button>
+            <button type="button" class="preset-tab" data-preset="mine">My Leads</button>
+          </div>
+          <button id="btn-start-queue" class="btn btn-primary" type="button">Start Calling Queue &rarr;</button>
         </div>
 
         <div class="filter-bar">
@@ -173,6 +183,9 @@
               <button id="btn-prev-lead" class="btn btn-sm" type="button">&lsaquo; Prev</button>
               <button id="btn-next-lead" class="btn btn-sm" type="button">Next &rsaquo;</button>
               <span id="call-status-header-badge" class="status-badge"></span>
+              <span id="call-attempts-pill" class="timer-pill">Attempts: 0</span>
+              <span id="call-timer-pill" class="timer-pill">00:00</span>
+              <button id="btn-toggle-timer" class="btn btn-sm" type="button">Start Timer</button>
             </div>
             <h2 id="call-company-name">Company Name</h2>
             <div class="calling-meta">
@@ -244,15 +257,45 @@
                 <a id="btn-send-wa-specs" class="btn btn-whatsapp" href="#" target="_blank" rel="noopener">
                   Send Specs via WhatsApp
                 </a>
-                <button id="btn-copy-wa-specs" class="btn" type="button">Copy Specs Text</button>
+                <a id="btn-send-wa-followup" class="btn btn-sm" href="#" target="_blank" rel="noopener">
+                  Follow-Up (WA)
+                </a>
+                <a id="btn-send-wa-dispatch" class="btn btn-sm" href="#" target="_blank" rel="noopener">
+                  Order Checklist (WA)
+                </a>
+                <button id="btn-copy-wa-specs" class="btn btn-sm" type="button">Copy Specs</button>
+              </div>
+            </div>
+
+            <!-- Instant Live Buyer Q&A Copilot (100% Free All-Rounder AI) -->
+            <div class="pane-card">
+              <h3>
+                <span>Instant Buyer Q&amp;A Copilot (All-Free AI)</span>
+                <span id="qa-source-tag" class="lead-sub">Ready &middot; Zero Setup</span>
+              </h3>
+              <div id="qa-quick-chips" class="chip-list"></div>
+              <div style="display:flex; gap:6px;">
+                <input id="qa-question-input" class="input" type="text" placeholder="Type any question the buyer just asked on call...">
+                <button id="btn-ask-ai" class="btn btn-primary" type="button">Instant Answer</button>
+              </div>
+              <div id="qa-answer-box" class="qa-answer-box hidden">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:6px;">
+                  <strong style="font-size:13px;">Say This on Call:</strong>
+                  <div style="display:flex; gap:6px;">
+                    <button id="btn-listen-qa" class="btn btn-sm" type="button">Listen</button>
+                    <button id="btn-copy-qa" class="btn btn-sm" type="button">Copy</button>
+                  </div>
+                </div>
+                <div id="qa-answer-text" style="font-size:14px; white-space:pre-wrap;"></div>
+                <div id="qa-follow-tip" class="qa-tip"></div>
               </div>
             </div>
 
             <!-- AI Call Script & Q&A -->
             <div class="pane-card">
               <h3>
-                <span>AI Call Script &amp; Buyer Q&amp;A</span>
-                <span id="ai-source-tag" class="lead-sub">Ready</span>
+                <span>Humanified Call Script &amp; Buyer Objections</span>
+                <span id="ai-source-tag" class="lead-sub">All-Free Ready</span>
               </h3>
               <div class="ai-controls">
                 <label for="ai-language" style="font-weight:700; font-size:12px;">Script Language:</label>
@@ -266,12 +309,17 @@
                 </button>
               </div>
               <div id="ai-output-container" class="ai-output-box hidden">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                  <strong style="font-size:13px;">Tailored Opening Pitch</strong>
-                  <button id="btn-copy-ai-pitch" class="btn btn-sm" type="button">Copy Pitch</button>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+                  <strong style="font-size:13px;">Natural Spoken Call Flow</strong>
+                  <div style="display:flex; gap:6px;">
+                    <button id="btn-listen-pitch" class="btn btn-sm" type="button">Listen</button>
+                    <button id="btn-stop-listen" class="btn btn-sm hidden" type="button">Stop</button>
+                    <button id="btn-copy-ai-pitch" class="btn btn-sm" type="button">Copy Pitch</button>
+                  </div>
                 </div>
+                <div id="ai-stages-grid" class="stage-grid hidden"></div>
                 <div id="ai-opening-pitch" class="ai-pitch-text"></div>
-                <strong style="display:block; font-size:13px; margin-bottom:6px;">3 Expected Buyer Objections &amp; Persuasive Replies</strong>
+                <strong style="display:block; font-size:13px; margin-bottom:6px;">Expected Buyer Objections &amp; Persuasive Replies</strong>
                 <div id="ai-objections-list"></div>
               </div>
             </div>
@@ -322,7 +370,15 @@
 
               <div class="form-group">
                 <label for="log-call-notes">Call Notes &amp; Customer Objections</label>
-                <textarea id="log-call-notes" class="input" rows="5" placeholder="Log price feedback, sample requests, tanker/truck readiness, or competitor quotes..."></textarea>
+                <div id="quick-note-chips" class="chip-list">
+                  <button type="button" class="chip-btn js-note-chip" data-note="Requested Lab COA on WhatsApp">Requested COA</button>
+                  <button type="button" class="chip-btn js-note-chip" data-note="Asked for FOR delivered freight quote">Asked FOR Quote</button>
+                  <button type="button" class="chip-btn js-note-chip" data-note="Wants physical courier sample">Sample Requested</button>
+                  <button type="button" class="chip-btn js-note-chip" data-note="Price negotiation — requested volume discount">Price Negotiation</button>
+                  <button type="button" class="chip-btn js-note-chip" data-note="Confirmed 15T trial dispatch interest">15T Trial Interest</button>
+                  <button type="button" class="chip-btn js-note-chip" data-note="Busy right now — callback tomorrow">Callback Tomorrow</button>
+                </div>
+                <textarea id="log-call-notes" class="input" rows="4" placeholder="Log price feedback, sample requests, tanker/truck readiness, or competitor quotes..."></textarea>
               </div>
 
               <div class="form-group">
@@ -331,8 +387,18 @@
               </div>
 
               <div class="save-row">
-                <span id="log-last-updated" class="lead-sub"></span>
-                <button id="btn-save-call-log" class="btn btn-primary btn-lg" type="button">Save Call Log</button>
+                <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; cursor:pointer;">
+                  <input id="chk-auto-next" type="checkbox"> Auto-Next Lead after Save
+                </label>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="log-last-updated" class="lead-sub"></span>
+                  <button id="btn-save-call-log" class="btn btn-primary btn-lg" type="button">Save Call Log</button>
+                </div>
+              </div>
+
+              <div id="call-history-wrap" class="history-list hidden">
+                <strong style="display:block; font-size:12px; margin-bottom:6px;">Call Activity Timeline</strong>
+                <div id="call-history-list"></div>
               </div>
             </div>
           </div>
